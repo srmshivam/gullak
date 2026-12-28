@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.frankfurter.dev; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1d3f72">
@@ -29,7 +29,7 @@ const doc=p=>({
 // The app asks for the last 12 months only, to save time online. On the phone everything is loaded, so those filters do nothing.
 const collection=c=>{const q={where:()=>q,orderBy:()=>q,limit:()=>q,onSnapshot(f){const s={c,f};subs.push(s);Promise.resolve().then(()=>f(snap(c)));return()=>subs.splice(subs.indexOf(s),1)}};return q};
 // Another open window changed something.
-addEventListener('storage',e=>{if(e.key===null||e.key.startsWith(PRE)){read();tell()}});
+addEventListener('storage',e=>{if(e.key===null||e.key.startsWith(PRE)){read();tell();rateNote()}});
 
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function download(filename,data,type='text/plain'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -57,8 +57,23 @@ function restore(list){
 async function load(file){
   try{const list=parse(await file.text()),n=[...DOCS.keys()].filter(p=>/^(entries|saves)\//.test(p)).length;
     if(DOCS.size&&!confirm(`Replace everything in Gullak on this phone with this backup? ${n} saved ${n===1?'entry':'entries'} will be replaced. This can’t be undone.`))return;
-    restore(list);meta('backup',String(Date.now()));meta('later','');location.reload();
+    restore(list);meta('backup',String(Date.now()));meta('later','');meta('rateDay','');location.reload();
   }catch(e){alert(e.message)}
+}
+
+// Rupee rate: checked once a day when the app is open. Only the rate is asked for; nothing about the household is sent.
+// If the rate is typed in Plan, that one is kept until "Use today’s rate" is tapped.
+const RATE='https://api.frankfurter.dev/v1/latest?base=AUD&symbols=INR';let asking=false;
+async function rate(){
+  if(asking||!DOCS.size||meta('rateOwn')||meta('rateDay')===day())return;asking=true;
+  try{
+    const r=await fetch(RATE,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(10000)}),j=await r.json(),v=Math.round(+j?.rates?.INR*100)/100;
+    if(r.ok&&v>20&&v<200&&/^\d{4}-\d\d-\d\d$/.test(j.date)&&!meta('rateOwn')){await doc('prefs/main').set({...DOCS.get('prefs/main'),inr:v});meta('rateDay',day());meta('rateDate',j.date)}
+  }catch{}finally{asking=false;rateNote()}
+}
+function rateNote(){
+  if(!$('ph-rate'))return;const own=meta('rateOwn'),d=meta('rateDate');$('ph-own').hidden=!own;
+  $('ph-rate').textContent=own?'Using the rupee rate you typed.':d?'The rupee rate updates by itself. This one is from '+new Date(d+'T12:00').toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'})+'.':'The rupee rate updates by itself when you’re online.';
 }
 
 let install=null;const WEEK=6048e5;
@@ -76,14 +91,16 @@ function cards(){
 document.addEventListener('DOMContentLoaded',()=>{
   $('homecats').insertAdjacentHTML('beforebegin','<div class="card" id="ph-card" hidden></div>');
   $('v-plan').insertAdjacentHTML('beforeend','<section><h2>Backup</h2><div class="card" id="ph-plan"><p>Your numbers are kept only on this phone. Clearing Chrome’s data or losing the phone would lose them, so keep a copy somewhere else.</p><p class="soft" id="ph-last"></p><div class="row"><button class="pri" data-ph="backup">Back up now</button><button class="sec" data-ph="load">Load a backup</button></div></div></section>');
+  $('p-inr').closest('.card').insertAdjacentHTML('beforeend','<div style="grid-column:1/-1"><p class="soft" id="ph-rate"></p><button class="sec" id="ph-own" data-ph="rate" style="margin-top:8px" hidden>Use today’s rate</button></div>');
+  $('p-inr').addEventListener('change',()=>{meta('rateOwn','1');rateNote()});
   document.body.insertAdjacentHTML('beforeend','<style>#ph-card{padding:14px 16px}#ph-card b{display:block}#ph-card .row{margin-top:10px}#ph-card .sec{flex:1;border-color:var(--ink);font-weight:600}#ph-plan .row{margin-top:12px}#ph-plan .row button{flex:1}#ph-plan .soft{margin-top:8px}</style><input type="file" id="ph-file" accept=".txt,.json,text/plain,application/json" hidden>');
   $('ph-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
   document.addEventListener('click',async e=>{const a=e.target.closest('[data-ph]')?.dataset.ph;if(!a)return;
-    if(a==='backup')backup();else if(a==='load')$('ph-file').click();else if(a==='later'){meta('later',String(Date.now()-WEEK+2*864e5));cards()}
+    if(a==='backup')backup();else if(a==='rate'){meta('rateOwn','');meta('rateDay','');rateNote();rate()}else if(a==='load')$('ph-file').click();else if(a==='later'){meta('later',String(Date.now()-WEEK+2*864e5));cards()}
     else if(a==='install'&&install){const p=install;install=null;await p.prompt();cards()}});
-  cards();
+  cards();rateNote();rate();
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)cards()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){cards();rate()}});
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
