@@ -223,34 +223,57 @@ function pickLine(pools){
   const t=left[Math.floor(Math.random()*left.length)];meta('seen',JSON.stringify([...seen,t]));return t.replace(/^JP:/,'').replaceAll('{trip}',()=>trip);
 }
 window.gullakLine=pickLine;
-// Works out what the new expense did: [kind of news, pools of lines, plain title, the facts], or null when all is well.
+// A message is: icon (a category name), pools of lines or a plain line, left and right (the row under the line), pct (the bar),
+// hot (pink, for warnings only), and head (the title on the lock screen, where what happened comes first).
+// Works out what the new expense did, or null when all is well.
 function verdict(v){
   const cat=rows('cats').find(c=>c.id===v.cat);if(!cat||v.month!==day().slice(0,7))return null;
   const warn=(+DOCS.get('prefs/main')?.warn||80)/100,all=rows('entries').filter(e=>e.kind==='spend'),lim=+cat.limit||0,now=add(all.filter(e=>e.cat===cat.id&&(cat.oneoff||e.month===v.month)),e=>e.amount),was=now-v.amount;
   const normal=rows('cats').filter(c=>!c.oneoff),L=add(normal,c=>c.limit),tot=add(all.filter(e=>e.month===v.month&&!rows('cats').find(c=>c.id===e.cat)?.oneoff),e=>e.amount),plain=cat.oneoff||PLAIN.test(cat.name),own=POOL.find(x=>x[0].test(cat.name))?.[1];
-  if(!cat.oneoff&&L&&tot>L&&tot-v.amount<=L)return['over',plain?null:['month'],'Your month is over its limit',`You’re ${cash(tot-L)} over your ${cash(L)} for the month.`];
-  if(lim&&now>lim)return['over',plain?null:own?[own,'over']:['over'],`${cat.name} is over its limit`,`${cat.name} is ${cash(now-lim)} over its ${cash(lim)} limit.`];
-  if(lim&&now>=lim*warn&&was<lim*warn)return['near',plain?null:['near'],`${cat.name} is ${now===lim?'':'nearly '}used up`,now===lim?`Nothing left of ${cash(lim)}${cat.oneoff?'':' this month'}.`:`${cash(lim-now)} left in ${cat.name}${cat.oneoff?'':' this month'}.`];
+  const say=(pools,line,x)=>({hot:true,...x,...(plain?{line,left:x.spent}:{pools})});
+  if(!cat.oneoff&&L&&tot>L&&tot-v.amount<=L)return say(['month'],'Your month is over its limit',{icon:'Pay',left:'Your whole month',right:cash(tot-L)+' over',pct:100,head:`Your month is ${cash(tot-L)} over`,spent:`${cash(tot)} of ${cash(L)} spent`});
+  const x={icon:cat.name,left:cat.name,pct:lim?now/lim*100:0,spent:`${cash(now)} of ${cash(lim)} spent`};
+  if(lim&&now>lim)return say(own?[own,'over']:['over'],`${cat.name} is over its limit`,{...x,right:cash(now-lim)+' over',head:`${cat.name} is ${cash(now-lim)} over`});
+  if(lim&&now>=lim*warn&&was<lim*warn)return say(['near'],`${cat.name} is ${now===lim?'':'nearly '}used up`,{...x,right:now===lim?'Nothing left':cash(lim-now)+' left',head:now===lim?`${cat.name} is used up`:`${cash(lim-now)} left in ${cat.name}`});
   return null;
 }
 let bub,shownFor='';
-function bubble(title,body,warn,ms=9000){const b=$('ph-say');if(!b)return;b.className=warn?'warn':'';b.firstChild.textContent=title;b.lastChild.textContent=body;b.hidden=false;clearTimeout(bub);bub=setTimeout(()=>b.hidden=true,ms)}
+function bubble(m,ms=9000){
+  const b=$('ph-say');if(!b)return;b.innerHTML=(window.gullakIcon?.(m.icon)||'')+'<span class="ph-m"><b></b><span class="ph-f"><span></span><span></span></span></span><span class="track"><i></i></span>';
+  const f=b.querySelector('.ph-f'),t=b.querySelector('.track');b.className=[...b.firstChild.classList].find(c=>/^k\d$/.test(c))+(m.hot?' warn':'');
+  b.querySelector('b').textContent=m.line;f.firstChild.textContent=m.left;f.lastChild.textContent=m.right||'';f.lastChild.hidden=!m.right;t.hidden=m.pct==null;t.firstChild.style.width=Math.min(100,m.pct||0)+'%';
+  b.hidden=false;clearTimeout(bub);bub=setTimeout(()=>b.hidden=true,ms);
+}
 const canNotify=()=>'Notification'in window&&'serviceWorker'in navigator,notifyOn=()=>canNotify()&&Notification.permission==='granted'&&!meta('quiet');
-async function notify(title,body){if(!notifyOn())return false;try{const r=await navigator.serviceWorker.ready;await r.showNotification(title,{body,icon:'icon-192.png',badge:'badge.png',tag:'gullak-limit',renotify:true});return true}catch{return false}}
-function speak(x){const title=x[1]?pickLine(x[1]):x[2];bubble(title,x[3],true);notify(title,x[3])}
+// Draws the category's icon as a small picture, because the phone can't use the app's own. The clay pot is used if that fails.
+async function iconFor(name){
+  try{
+    const h=document.createElement('div');h.style.cssText='position:absolute;left:-999px';h.innerHTML=window.gullakIcon(name);document.body.append(h);
+    const s=getComputedStyle(h.firstChild),bg=s.backgroundColor,fg=s.color,art=h.querySelector('svg').innerHTML;h.remove();
+    const c=document.createElement('canvas'),g=c.getContext('2d'),i=new Image;c.width=c.height=192;g.fillStyle=bg;g.beginPath();g.roundRect(0,0,192,192,54);g.fill();
+    i.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 24 24" fill="none" stroke="${fg}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${art}</svg>`);
+    await i.decode();g.drawImage(i,40,40,112,112);return c.toDataURL('image/png');
+  }catch{return'icon-192.png'}
+}
+async function notify(m){if(!notifyOn())return false;try{const r=await navigator.serviceWorker.ready,icon=await iconFor(m.icon);if(m.id&&shownFor!==m.id)return true;await r.showNotification(m.head,{body:m.body||m.line,icon,badge:'badge.png',tag:'gullak-limit',renotify:true});return true}catch{return false}}
+// Shows a message in both places. The saved message at the bottom is cut to "$80 saved", so nothing is said twice.
+function speak(m,p,ms){
+  shownFor=m.id=p;if(m.pools)m.line=pickLine(m.pools);else if(m.spent)m.body=m.spent+'.';
+  bubble(m,ms);notify(m);if(m.hot){const t=$('tmsg');if(t)t.textContent=t.textContent.split('. ')[0]}
+}
 // Good news. Extra money of $1,000 or more (not the regular pay, which adds itself), or a debt paid off in full.
 const paidTo=g=>(+g.start||0)+add(rows('saves').filter(s=>s.goal===g.id),s=>s.amount);
 function cheer(p,v){
   if(p.startsWith('saves/')){
     const g=rows('goals').find(g=>g.id===v.goal),now=g?paidTo(g):0;if(g?.type!=='debt'||!(+g.target>0)||now<g.target||now-v.amount>=g.target)return null;
-    return['cleared',`${g.name} is fully paid off.`+(+g.monthly>0?` About ${cash(+g.monthly)} a month is now free for your savings.`:'')];
+    return{pools:['cleared'],icon:g.name,left:`${g.name} is fully paid off.`+(+g.monthly>0?` About ${cash(+g.monthly)} a month is now free for your savings.`:''),pct:100,head:`${g.name} is paid off`};
   }
   if(v.kind!=='income'||p.startsWith('entries/pay-')||!(v.amount>=1000))return null;
   const g=rows('goals').filter(g=>g.type==='debt'&&+g.target>paidTo(g)).sort((a,b)=>(a.order??99)-(b.order??99))[0];
-  return g?['bonus',`${cash(v.amount)} added. You still owe ${cash(g.target-paidTo(g))} on ${g.name}. Once you pay some from your bank, add it in Goals.`]:['extra',`${cash(v.amount)} added.`];
+  return{pools:[g?'bonus':'extra'],icon:'Pay',left:`${cash(v.amount)} added.`+(g?` You still owe ${cash(g.target-paidTo(g))} on ${g.name}. Once you pay some from your bank, add it in Goals.`:''),head:cash(v.amount)+' added'};
 }
 // Called for each new expense, pay or saving. The short wait lets the Add screen close first.
-function heard(p,v){if(!(Date.now()-v.ts<15000))return;setTimeout(()=>{if(!DOCS.has(p))return;if(v.kind!=='spend'){const c=cheer(p,v);if(c){shownFor=p;const t=pickLine([c[0]]);bubble(t,c[1],false,16000);notify(t,c[1])}return}const x=verdict(v);if(x){shownFor=p;speak(x)}},350)}
+function heard(p,v){if(!(Date.now()-v.ts<15000))return;setTimeout(()=>{if(!DOCS.has(p))return;const good=v.kind!=='spend',m=good?cheer(p,v):verdict(v);if(m)speak(m,p,good?16000:9000)},350)}
 // Undone or deleted: take the message back.
 async function unsay(p){if(p!==shownFor)return;shownFor='';if($('ph-say'))$('ph-say').hidden=true;try{for(const n of await(await navigator.serviceWorker?.ready)?.getNotifications({tag:'gullak-limit'})||[])n.close()}catch{}}
 // Once a month, from the 15th to the 20th, a kind word if spending is at half the limit or less and nothing is over.
@@ -258,7 +281,7 @@ function praise(){
   const m=day().slice(0,7),d=+day().slice(8);if(d<15||d>20||meta('praised')===m)return;
   const cs=rows('cats').filter(c=>!c.oneoff),es=rows('entries').filter(e=>e.kind==='spend'&&e.month===m&&cs.some(c=>c.id===e.cat)),L=add(cs,c=>c.limit),s=add(es,e=>e.amount);
   if(!L||es.length<5||s>L/2||cs.some(c=>+c.limit&&add(es.filter(e=>e.cat===c.id),e=>e.amount)>c.limit))return;
-  meta('praised',m);bubble(pickLine(['good']),`${cash(L-s)} still left of ${cash(L)}, and half the month is done.`,false);
+  meta('praised',m);bubble({icon:'Pay',line:pickLine(['good']),left:'Halfway through the month',right:cash(L-s)+' left',pct:s/L*100});
 }
 function notifyNote(){
   if(!$('ph-nt'))return;const on=notifyOn(),no=canNotify()&&Notification.permission==='denied';
@@ -266,7 +289,7 @@ function notifyNote(){
   $('ph-non').hidden=!canNotify()||on||no;$('ph-ntry').hidden=$('ph-noff').hidden=!on;
 }
 async function askNotify(){meta('quiet','');if(Notification.permission==='default')await Notification.requestPermission();notifyNote();cards();if(notifyOn())sample()}
-function sample(){const t=pickLine(['over']);notify(t,'Just testing. This is how a limit message looks.').then(ok=>{if(!ok)bubble(t,'Just testing. The notification didn’t go through.',false)})}
+function sample(){const m={icon:'Shopping',line:pickLine(['over']),left:'Just a test',head:'This is a test'};notify(m).then(ok=>{if(!ok)bubble({...m,left:'Just a test. The notification didn’t go through.'})})}
 
 let install=null;const WEEK=6048e5;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e;cards()});addEventListener('appinstalled',()=>{install=null;cards()});
@@ -285,7 +308,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('v-plan').insertAdjacentHTML('beforeend','<section><h2>Notifications</h2><div class="card" id="ph-np"><p id="ph-nt"></p><div class="row"><button class="pri" id="ph-non" data-ph="notify">Turn on notifications</button><button class="sec" id="ph-ntry" data-ph="sample">Show me one</button><button class="sec" id="ph-noff" data-ph="quiet">Turn off</button></div></div></section><section><h2>Backup</h2><div class="card" id="ph-plan"><p>Your numbers are kept only on this phone. Clearing Chrome’s data or losing the phone would lose them, so keep a copy somewhere else.</p><p class="soft" id="ph-last"></p><div class="row"><button class="pri" data-ph="backup">Back up now</button><button class="sec" data-ph="load">Load a backup</button></div></div></section>');
   $('p-inr').closest('.card').insertAdjacentHTML('beforeend','<div style="grid-column:1/-1"><p class="soft" id="ph-rate"></p><button class="sec" id="ph-own" data-ph="rate" style="margin-top:8px" hidden>Use today’s rate</button></div>');
   $('p-inr').addEventListener('change',()=>{meta('rateOwn','1');rateNote()});
-  document.body.insertAdjacentHTML('beforeend','<style>#ph-say{position:fixed;left:16px;right:16px;top:12px;max-width:480px;margin:auto;z-index:7;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px 16px;height:auto;box-shadow:0 8px 24px #0004}#ph-say.warn{background:var(--hotbg);border-color:var(--hot)}#ph-say b{display:block;font-size:17px;line-height:1.3}#ph-say span{font-size:14px}#ph-np .row{margin-top:12px}#ph-np .row button{flex:1}#ph-card{padding:14px 16px}#ph-card b{display:block}#ph-card .row{margin-top:10px}#ph-card .sec{flex:1;border-color:var(--ink);font-weight:600}#ph-plan .row{margin-top:12px}#ph-plan .row button{flex:1}#ph-plan .soft{margin-top:8px}</style><button id="ph-say" role="status" hidden><b></b><span></span></button><input type="file" id="ph-file" accept=".txt,.json,text/plain,application/json" hidden>');
+  document.body.insertAdjacentHTML('beforeend','<style>#ph-say{position:fixed;left:12px;right:12px;top:12px;max-width:480px;margin:auto;z-index:7;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 12px;align-items:start;text-align:left;background:var(--card);border-radius:20px;padding:16px;height:auto;line-height:1.4;box-shadow:0 0 0 1px light-dark(#12243d0d,#ffffff14),0 12px 32px #0000003d;animation:ph-in .22s ease-out}@keyframes ph-in{from{opacity:0;transform:translateY(-10px)}}#ph-say b{display:block;font:500 18px/1.3 "Space Grotesk",Inter,sans-serif;overflow-wrap:anywhere}.ph-f{display:flex;justify-content:space-between;gap:12px;margin-top:4px;font-size:14px;color:var(--soft)}.ph-f>:last-child{color:var(--ink);font-weight:600;white-space:nowrap}.warn .ph-f>:last-child{color:var(--hot)}#ph-say .track{grid-column:1/-1;height:5px}#ph-say.warn .track i{background:var(--hot)}#ph-np .row{margin-top:12px}#ph-np .row button{flex:1}#ph-card{padding:14px 16px}#ph-card b{display:block}#ph-card .row{margin-top:10px}#ph-card .sec{flex:1;border-color:var(--ink);font-weight:600}#ph-plan .row{margin-top:12px}#ph-plan .row button{flex:1}#ph-plan .soft{margin-top:8px}</style><button id="ph-say" role="status" hidden></button><input type="file" id="ph-file" accept=".txt,.json,text/plain,application/json" hidden>');
   $('ph-say').onclick=()=>$('ph-say').hidden=true;
   $('ph-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
   document.addEventListener('click',async e=>{const a=e.target.closest('[data-ph]')?.dataset.ph;if(!a)return;
@@ -546,7 +569,7 @@ home:'<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',flag:'<path d="M6 21V4M6 5h12
 cut:'<circle cx="6" cy="6.500" r="2.500"/><circle cx="6" cy="17.500" r="2.500"/><path d="M8 8l12 9M8 16l12-9"/>',plus:'<path d="M9.500 4h5v5.500H20v5h-5.500V20h-5v-5.500H4v-5h5.500z"/>',film:'<path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9.500h4M4 14.500h4M16 9.500h4M16 14.500h4"/>',phone:'<path d="M7.500 3h9v18h-9zM11 18h2"/>',bolt:'<path d="M13 3L5 13.500h6L10.500 21 19 10.500h-6z"/>',shield:'<path d="M12 3l7.500 2.500V11c0 5-3.500 8.300-7.500 10-4-1.700-7.500-5-7.500-10V5.500z"/>',drop:'<path d="M12 3.500c4 4.700 6 7.700 6 10.500a6 6 0 0 1-12 0c0-2.800 2-5.800 6-10.500z"/>',play:'<path d="M3.500 5h17v14h-17zM10 9l5 3-5 3z"/>',
 plane:'<path d="M3 13l18-9-6 17-3.500-6.500z"/><path d="M11.500 14.500L21 4"/>',card:'<path d="M3 6h18v12.500H3zM3 10.500h18M6.500 15H10"/>',brolly:'<path d="M3.500 12.500a8.500 8.500 0 0 1 17 0zM12 12.500V19a2 2 0 0 1-4 0M12 4V2.500"/>',chart:'<path d="M4 20h16M6.500 16.500v-4M11.500 16.500v-7M16.500 16.500V5"/>',coins:'<circle cx="9.500" cy="12" r="6"/><path d="M14 6.300a6 6 0 1 1 0 11.400"/>',dots:'<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>'};
 const KINDS=[[/^pay$/i,'coins',0],[/grocer|supermarket/i,'cart',0],[/eating|dining|restaurant|food|coffee|lunch/i,'fork',1],[/credit|\bcard\b/i,'card',2],[/trip|travel|holiday|flight/i,'plane',3],[/fuel|transport|\bcar\b|audi|bmw|ford|honda|hyundai|kia|mazda|tesla|toyota|petrol|rego/i,'car',3],[/shop|cloth/i,'bag',2],[/personal|hair|beauty|skin/i,'cut',4],[/health|medic|doctor|dentist|gym/i,'plus',0],[/movie|outing|\bfun\b|entertain/i,'film',5],[/phone|mobile/i,'phone',4],[/electric|power|internet|\bgas\b|energy/i,'bolt',5],[/insur/i,'shield',2],[/subscri|netflix|spotify/i,'play',1],[/water/i,'drop',3],[/rent|home|mortgage|house/i,'home',1],[/emergency|rainy/i,'brolly',4],[/invest|share/i,'chart',0]];
-const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ART[k]}</svg>`,kind=n=>KINDS.find(k=>k[0].test(n))||[0,'dots',6],ic=n=>`<span class="ic k${kind(n)[2]}">${svg(kind(n)[1])}</span>`;
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ART[k]}</svg>`,kind=n=>KINDS.find(k=>k[0].test(n))||[0,'dots',6],ic=n=>`<span class="ic k${kind(n)[2]}">${svg(kind(n)[1])}</span>`;window.gullakIcon=ic;
 document.querySelectorAll('nav [data-v]').forEach(b=>b.insertAdjacentHTML('afterbegin',svg({home:'home',goals:'flag',history:'clock',plan:'plan'}[b.dataset.v])));
 // The picture on the first screen. Japan has its own; any other trip gets hills and a plane until one is drawn for it.
 const sky=peak=>`<svg viewBox="0 0 390 370" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1d3f72"/><stop offset=".6" stop-color="#3f78b8"/><stop offset="1" stop-color="#9cc6e8"/></linearGradient></defs><rect width="390" height="370" fill="url(#dusk)"/><circle cx="326" cy="112" r="25" fill="#ffd98a"/>${peak}<path d="M0 306q62-26 128 0t136-4 126 0v68H0z" fill="#234a80"/><path d="M0 324q92-16 195 0t195-4v50H0z" fill="#1d3f72"/></svg>`;
