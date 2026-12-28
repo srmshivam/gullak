@@ -7,8 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#083a4a">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="pot-192.png">
+<link rel="apple-touch-icon" href="pot-192.png">
 <script>
 // What Gullak says. Add or change lines freely, one per row. The real amount is always added underneath.
 // {trip} becomes the trip being saved for; those lines are skipped when there is none. Lines starting "JP:" show only while saving for Japan.
@@ -253,9 +253,9 @@ async function iconFor(name){
     const c=document.createElement('canvas'),g=c.getContext('2d'),i=new Image;c.width=c.height=192;g.fillStyle=bg;g.beginPath();g.roundRect(0,0,192,192,54);g.fill();
     i.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 24 24" fill="${fg}" fill-opacity=".26" stroke="${fg}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${art}</svg>`);
     await i.decode();g.drawImage(i,40,40,112,112);return c.toDataURL('image/png');
-  }catch{return'icon-192.png'}
+  }catch{return'pot-192.png'}
 }
-async function notify(m){if(!notifyOn())return false;try{const r=await navigator.serviceWorker.ready,icon=await iconFor(m.icon);if(m.id&&shownFor!==m.id)return true;await r.showNotification(m.head,{body:m.body||m.line,icon,badge:'badge.png',tag:'gullak-limit',renotify:true});return true}catch{return false}}
+async function notify(m){if(!notifyOn())return false;try{const r=await navigator.serviceWorker.ready,icon=await iconFor(m.icon);if(m.id&&shownFor!==m.id)return true;await r.showNotification(m.head,{body:m.body||m.line,icon,badge:'pot-badge.png',tag:'gullak-limit',renotify:true});return true}catch{return false}}
 // Shows a message in both places. The saved message at the bottom is cut to "$80 saved", so nothing is said twice.
 function speak(m,p,ms){
   shownFor=m.id=p;if(m.pools)m.line=pickLine(m.pools);else if(m.spent)m.body=m.spent+'.';
@@ -364,7 +364,7 @@ option{color:#06222e;background:#fff}
 @keyframes fall{0%{opacity:0;transform:translate3d(0,0,0)}8%,80%{opacity:.95}100%{opacity:0;transform:translate3d(var(--m),500px,0) rotate(var(--r))}}@keyframes shine{0%,100%{opacity:0;transform:translate3d(0,8px,0) scale(.6)}50%{opacity:.9;transform:translate3d(6px,-10px,0) scale(1)}}
 @media(prefers-reduced-motion:reduce){#fall{display:none}}
 #top{position:relative;z-index:1;padding:12px 14px 0 16px;display:flex;align-items:center;gap:10px}
-#brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:17px;margin-right:auto;white-space:nowrap}#brand svg{width:36px;height:36px;padding:4px;border-radius:12px;background:linear-gradient(145deg,#ffffff4d,#ffffff1a);box-shadow:inset 0 0 0 1px #ffffff40}
+#brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:17px;margin-right:auto;white-space:nowrap}#brand svg{width:38px;height:38px;border-radius:12px;box-shadow:0 2px 8px #0005}
 #mon{display:flex;align-items:center;border-radius:99px;background:color-mix(in srgb,var(--bar) 74%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px #ffffff2b}#top h1{font-size:15px;margin:0;text-align:center}#top button{font-size:24px;width:40px;padding:0 0 3px;border-radius:99px}
 #top,.home .hero{color:#fff}#top :focus-visible,.home :focus-visible{outline-color:#fff}
 #note{max-width:688px;margin:8px auto 0;padding:10px 14px;border-radius:12px;background:var(--hotbg)}
@@ -392,7 +392,7 @@ option{color:#06222e;background:#fff}
 .tick[aria-pressed=true]{background:var(--fill);color:var(--bg)}
 </style>
 <div id="head"><div id="sky" aria-hidden="true"></div><div id="fall" aria-hidden="true"></div>
-<header id="top"><span id="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="20" y="6" width="8" height="6" rx="2.500" fill="#fff"/><path d="M24 9c10 0 17 6.800 17 15.800 0 6.400-3.700 11.700-9 14.200v1.500a1.500 1.500 0 0 1-1.500 1.500h-13a1.500 1.500 0 0 1-1.500-1.500V39c-5.300-2.500-9-7.800-9-14.200C7 15.800 14 9 24 9z" fill="#fff"/><path d="M17.500 23a6.500 6.500 0 0 1 13 0z" fill="#f3b45c"/><rect x="14" y="22.500" width="20" height="3.600" rx="1.800" fill="#12424f"/></svg>Gullak</span><div id="mon"><button id="prev" aria-label="Previous month">‹</button><h1 id="month">Gullak</h1><button id="next" aria-label="Next month">›</button></div></header>
+<header id="top"><span id="brand"><svg viewBox="30 24 452 452" aria-hidden="true"><defs><radialGradient id="lgp" gradientUnits="userSpaceOnUse" cx="180" cy="210" r="260"><stop stop-color="#2a8e9a"/><stop offset=".5" stop-color="#0f5868"/><stop offset="1" stop-color="#042b39"/></radialGradient><clipPath id="lgc"><path d="M237 150C236 174 214 181 188 192C138 213 104 254 104 302C104 356 146 394 200 408H312C366 394 408 356 408 302C408 254 374 213 324 192C298 181 276 174 275 150Z"/></clipPath></defs><path d="M30 24h452v452H30z" fill="#fbf2e0"/><ellipse cx="256" cy="138" rx="27" ry="19" fill="#1c7381"/><path d="M237 150C236 174 214 181 188 192C138 213 104 254 104 302C104 356 146 394 200 408H312C366 394 408 356 408 302C408 254 374 213 324 192C298 181 276 174 275 150Z" fill="url(#lgp)"/><g clip-path="url(#lgc)"><path d="M334 190L322 224L356 262L328 304L290 326L302 366L284 412" fill="none" stroke="#f2bd62" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/><path d="M290 326L232 318L176 336L100 316" fill="none" stroke="#f2bd62" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/></g><path d="M200 256a54 54 0 0 1 108 0z" fill="#f7c873"/><rect x="180" y="251" width="148" height="21" rx="10.500" fill="#021722"/></svg>Gullak</span><div id="mon"><button id="prev" aria-label="Previous month">‹</button><h1 id="month">Gullak</h1><button id="next" aria-label="Next month">›</button></div></header>
 <p id="note" role="status" hidden></p>
 <div id="where"></div><div class="hero" id="hero"><p id="lead" class="soft">Opening your plan…</p><p class="big" id="left">–</p><p id="perday"></p><button id="trip" data-go="goals"></button></div></div>
 <div id="v-home">
