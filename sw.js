@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens without internet. It never touches the numbers.
 // build.ps1 fills in the version; a new version is fetched in the background and used the next time the app opens.
-const V='gullak-54fc0af85097',FONTS='gullak-fonts',FILES=['./','manifest.webmanifest','icon-192.png','icon-512.png','badge.png'];
+const V='gullak-922735638923',FONTS='gullak-fonts',FILES=['./','manifest.webmanifest','icon-192.png','icon-512.png','badge.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('gullak-')&&n!==V&&n!==FONTS).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

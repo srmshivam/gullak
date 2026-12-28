@@ -24,11 +24,17 @@ const LINES={
     'Bas, bas! Gullak mein chhed ho gaya.',
     'Gullak ka dil toot gaya.',
     'Wallet ko thoda aaram dijiye.',
+    '{trip} abhi door hai, janab.',
+    'JP:Dilli nahi, Tokyo abhi door hai.',
     'Your {trip} is too far to fetch.',
     '{trip} called. It’s feeling ignored.',
-    '{trip} abhi door hai, janab.',
     'JP:Mount Fuji just moved a little further away.',
-    'JP:Dilli nahi, Tokyo abhi door hai.',
+    'JP:Tokyo is starting to look like a screensaver.',
+    'Put the wallet down and step away slowly.',
+    'Your wallet just filed a complaint.',
+    'That limit was not a challenge.',
+    'Future you would like a word.',
+    'Money can’t buy happiness. You did check, though.',
   ],
   shopping:[
     'Cart khali kijiye, Gullak bhariye.',
@@ -36,6 +42,9 @@ const LINES={
     'Zaroorat thi, ya bas mann tha?',
     'Almari bhar gayi, Gullak khali ho gayi.',
     'Add to cart? Add to Gullak.',
+    'You already own one of those.',
+    'The parcel will be lovely. The balance, less so.',
+    'Treat yourself? You did. Repeatedly.',
   ],
   food:[
     'Lagaam lagaiye apni zubaan pe!',
@@ -43,31 +52,41 @@ const LINES={
     'Pet bhar gaya, Gullak khali ho gayi.',
     'Ghar ka khana bhi yaad kijiye, janab.',
     'JP:That dinner just ate your sushi in Tokyo.',
+    'JP:Save some room for the ramen in Japan.',
+    'Your fridge is feeling left out.',
+    'The kitchen still works. Just checking.',
   ],
   fun:[
     'Picture abhi baaki hai. Paise nahi.',
     'Interval! Ab thoda Gullak ka show dekhiye.',
     'Entertainment, entertainment, entertainment. Aur bill, bill, bill.',
     'Great film. {trip} would’ve been the better sequel.',
+    'Plot twist: the budget didn’t survive.',
+    'A walk in the park is still free.',
   ],
   care:[
     'Aap pehle se hi achhe lagte hain. Sach mein.',
     'Glow aa gaya, paisa chala gaya.',
+    'You looked great before, too.',
   ],
   other:[
-    'Everything else? More like everything gone.',
     'Yeh “everything else” kuch zyada hi ho gaya.',
+    'Everything else? More like everything gone.',
+    'What even was that one?',
   ],
   near:[ // nearly used up
     'Zara sambhal ke, janab.',
-    'Easy, tiger.',
     'Dheere chaliye, mahina abhi baaki hai.',
-    'Your Gullak is getting nervous.',
     'Brake pe pair rakhiye.',
     'Thoda hi bacha hai. Pyaar se kharch kijiye.',
     'Gullak ki nazar aap par hai.',
     'Kharcha kam, chai zyada.',
+    'Easy, tiger.',
+    'Your Gullak is getting nervous.',
     '{trip} is watching.',
+    'Mind the gap. It’s getting small.',
+    'Tiptoe from here.',
+    'Walk, don’t run.',
   ],
   month:[ // the whole month’s limit is passed
     'Mahine ka budget khatam. Mahina nahi.',
@@ -75,6 +94,9 @@ const LINES={
     'Gullak ne haath khade kar diye.',
     'Full stop, janab. Is mahine ka kota poora.',
     '{trip} just sighed.',
+    'The budget has left the building.',
+    'Window shopping only from here.',
+    'That’s all, folks. See you next month.',
   ],
   good:[ // halfway through the month and doing well
     'Shabash! Gullak khush hai.',
@@ -82,6 +104,26 @@ const LINES={
     'Boond boond se Gullak bharti hai.',
     'Aap toh bachat ke ustaad nikle.',
     'Halfway and still under. {trip} is waving.',
+    'Look at you, being all responsible.',
+    'Your wallet says thank you.',
+    'Gold star. No, you can’t spend it.',
+  ],
+  bonus:[ // extra money came in, and a debt is still owing
+    'Paisa hi paisa! Pehle card, phir party.',
+    'Bonus aaya! Card ko bhi khush kar dijiye.',
+    'Look who’s rich. Your credit card would like a word.',
+    'Quick, pay the card before the shops find out.',
+  ],
+  extra:[ // extra money came in, and nothing is owing
+    'Paisa hi paisa! Thoda Gullak mein bhi.',
+    'Lakshmi ji ghar aayi hain. Aaram se bithaiye.',
+    'Look who’s rich. Feed the Gullak first.',
+  ],
+  cleared:[ // a debt is fully paid off
+    'Azaadi! Card ka hisaab khatam.',
+    'Karz khatam, chain shuru.',
+    'Card cleared. {trip} just moved a lot closer.',
+    'Paid off! Take a bow, both of you.',
   ],
 };
 // The installable version of Gullak. build.ps1 puts this at the top of app/index.html.
@@ -97,7 +139,7 @@ const snap=c=>({metadata:{fromCache:false},docs:[...DOCS].filter(([p])=>p.starts
 const tell=c=>{for(const s of subs)if(!c||s.c===c)s.f(snap(s.c));cards()};
 const full=e=>Object.assign(new Error('save failed'),{code:e?.name==='QuotaExceededError'?'quota_exceeded':'unknown'});
 const doc=p=>({
-  async set(v){if(!okPath(p))throw full();const fresh=!DOCS.has(p);try{localStorage.setItem(PRE+p,JSON.stringify(v))}catch(e){throw full(e)}DOCS.set(p,JSON.parse(JSON.stringify(v)));tell(p.split('/')[0]);if(fresh&&p.startsWith('entries/'))heard(p,v)},
+  async set(v){if(!okPath(p))throw full();const fresh=!DOCS.has(p);try{localStorage.setItem(PRE+p,JSON.stringify(v))}catch(e){throw full(e)}DOCS.set(p,JSON.parse(JSON.stringify(v)));tell(p.split('/')[0]);if(fresh&&/^(entries|saves)\//.test(p))heard(p,v)},
   async delete(){try{localStorage.removeItem(PRE+p)}catch(e){throw full(e)}DOCS.delete(p);tell(p.split('/')[0]);unsay(p)}
 });
 // The app asks for the last 12 months only, to save time online. On the phone everything is loaded, so those filters do nothing.
@@ -175,12 +217,23 @@ function verdict(v){
   return null;
 }
 let bub,shownFor='';
-function bubble(title,body,warn){const b=$('ph-say');if(!b)return;b.className=warn?'warn':'';b.firstChild.textContent=title;b.lastChild.textContent=body;b.hidden=false;clearTimeout(bub);bub=setTimeout(()=>b.hidden=true,9000)}
+function bubble(title,body,warn,ms=9000){const b=$('ph-say');if(!b)return;b.className=warn?'warn':'';b.firstChild.textContent=title;b.lastChild.textContent=body;b.hidden=false;clearTimeout(bub);bub=setTimeout(()=>b.hidden=true,ms)}
 const canNotify=()=>'Notification'in window&&'serviceWorker'in navigator,notifyOn=()=>canNotify()&&Notification.permission==='granted'&&!meta('quiet');
 async function notify(title,body){if(!notifyOn())return false;try{const r=await navigator.serviceWorker.ready;await r.showNotification(title,{body,icon:'icon-192.png',badge:'badge.png',tag:'gullak-limit',renotify:true});return true}catch{return false}}
 function speak(x){const title=x[1]?pickLine(x[1]):x[2];bubble(title,x[3],true);notify(title,x[3])}
-// Called for each new expense. The short wait lets the Add screen close first.
-function heard(p,v){if(v.kind!=='spend'||!(Date.now()-v.ts<15000))return;setTimeout(()=>{if(!DOCS.has(p))return;const x=verdict(v);if(x){shownFor=p;speak(x)}},350)}
+// Good news. Extra money of $1,000 or more (not the regular pay, which adds itself), or a debt paid off in full.
+const paidTo=g=>(+g.start||0)+add(rows('saves').filter(s=>s.goal===g.id),s=>s.amount);
+function cheer(p,v){
+  if(p.startsWith('saves/')){
+    const g=rows('goals').find(g=>g.id===v.goal),now=g?paidTo(g):0;if(g?.type!=='debt'||!(+g.target>0)||now<g.target||now-v.amount>=g.target)return null;
+    return['cleared',`${g.name} is fully paid off.`+(+g.monthly>0?` About ${cash(+g.monthly)} a month is now free for your savings.`:'')];
+  }
+  if(v.kind!=='income'||p.startsWith('entries/pay-')||!(v.amount>=1000))return null;
+  const g=rows('goals').filter(g=>g.type==='debt'&&+g.target>paidTo(g)).sort((a,b)=>(a.order??99)-(b.order??99))[0];
+  return g?['bonus',`${cash(v.amount)} added. You still owe ${cash(g.target-paidTo(g))} on ${g.name}. Once you pay some from your bank, add it in Goals.`]:['extra',`${cash(v.amount)} added.`];
+}
+// Called for each new expense, pay or saving. The short wait lets the Add screen close first.
+function heard(p,v){if(!(Date.now()-v.ts<15000))return;setTimeout(()=>{if(!DOCS.has(p))return;if(v.kind!=='spend'){const c=cheer(p,v);if(c){shownFor=p;const t=pickLine([c[0]]);bubble(t,c[1],false,16000);notify(t,c[1])}return}const x=verdict(v);if(x){shownFor=p;speak(x)}},350)}
 // Undone or deleted: take the message back.
 async function unsay(p){if(p!==shownFor)return;shownFor='';if($('ph-say'))$('ph-say').hidden=true;try{for(const n of await(await navigator.serviceWorker?.ready)?.getNotifications({tag:'gullak-limit'})||[])n.close()}catch{}}
 // Once a month, from the 15th to the 20th, a kind word if spending is at half the limit or less and nothing is over.
