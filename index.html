@@ -459,10 +459,10 @@ option{color:#06222e;background:#fff}
   <section><h2>Warnings and rupees</h2><div class="card two"><label>Warn me at (% of limit)<input id="p-warn" inputmode="numeric"></label><label>Rupees per $1<input id="p-inr" inputmode="decimal"></label></div></section>
 </main>
 <style>
-nav{position:fixed;inset:auto 0 0;background:color-mix(in srgb,var(--card) 96%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 -12px 30px -18px color-mix(in srgb,var(--bar) 60%,transparent);z-index:5}nav::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--bar),var(--bar2) 30%,var(--pri) 50%,var(--bar2) 70%,var(--bar))}
+nav{position:fixed;inset:auto 0 -3px;padding-bottom:3px;background:color-mix(in srgb,var(--card) 96%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 -12px 30px -18px color-mix(in srgb,var(--bar) 60%,transparent);z-index:5}nav::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--bar),var(--bar2) 30%,var(--pri) 50%,var(--bar2) 70%,var(--bar))}
 nav div{max-width:720px;margin:auto;display:grid;grid-template-columns:1fr 1fr 76px 1fr 1fr;align-items:center;padding:8px 4px 10px}
 nav button{font-size:13px;padding:4px 0 2px;color:var(--soft)}nav [data-v] svg{display:block;margin:0 auto 2px;box-sizing:content-box;padding:4px 14px;border-radius:99px;fill-opacity:0}nav [aria-current=page]{color:var(--bar);font-weight:600}nav [aria-current=page] svg{fill-opacity:.24;background:color-mix(in srgb,var(--fill) 17%,transparent)}
-#add{width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--pri),#fff 55%),var(--pri) 58%,color-mix(in srgb,var(--pri),#a34a00 18%));color:var(--onpri);font-size:34px;margin:-30px auto 0;line-height:1;box-shadow:0 0 0 4px var(--card),0 12px 22px -6px color-mix(in srgb,var(--pri),#7a3b00 40%),inset 0 1px 0 #ffffffb0}
+#add{width:56px;height:48px;min-height:48px;margin:0 auto;padding:0;display:grid;place-items:center;border-radius:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--pri),#fff 24%),var(--pri));color:var(--onpri);box-shadow:0 4px 10px -4px color-mix(in srgb,var(--pri),#7a3b00 45%),inset 0 1px 0 #ffffff90}#add svg{width:26px;height:26px;stroke-width:2.2}
 nav.home div{grid-template-columns:repeat(4,1fr)}nav.home #add{display:none}
 dialog{width:min(520px,100%);max-width:none;margin:0 auto auto;border:0;border-radius:0 0 24px 24px;background:var(--card);color:var(--ink);padding:12px 16px 18px;max-height:100%;overflow:auto}
 dialog::backdrop{background:color-mix(in srgb,var(--bar) 72%,transparent);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
@@ -483,10 +483,10 @@ dialog::backdrop{background:color-mix(in srgb,var(--bar) 72%,transparent);-webki
 #impact.warn{background:var(--hotbg);color:var(--ink)}#impact.stop{background:var(--hot);color:var(--onhot);font-weight:600}
 #act{margin-top:10px}#save{flex:1;min-height:52px}
 summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--soft);cursor:pointer}summary b{font-weight:500;text-decoration:underline}
-#toast{position:fixed;left:16px;right:16px;bottom:104px;max-width:480px;margin:auto;background:linear-gradient(100deg,var(--bar),color-mix(in srgb,var(--bar),var(--bar2) 55%));color:#fff;border-radius:18px;box-shadow:0 14px 30px -12px var(--bar);padding:8px 8px 8px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:6}
+#toast{position:fixed;left:16px;right:16px;bottom:88px;max-width:480px;margin:auto;background:linear-gradient(100deg,var(--bar),color-mix(in srgb,var(--bar),var(--bar2) 55%));color:#fff;border-radius:18px;box-shadow:0 14px 30px -12px var(--bar);padding:8px 8px 8px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:6}
 #toast button{font-weight:600;text-decoration:underline}
 </style>
-<nav aria-label="Main"><div><button data-v="home">Month</button><button data-v="goals">Goals</button><button id="add" aria-label="Add an amount">+</button><button data-v="history">History</button><button data-v="plan">Plan</button></div></nav>
+<nav aria-label="Main"><div><button data-v="home">Month</button><button data-v="goals">Goals</button><button id="add" aria-label="Add an amount"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-v="history">History</button><button data-v="plan">Plan</button></div></nav>
 <div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">Undo</button></div>
 <dialog id="sheet" aria-label="Add an amount"><form id="form" autocomplete="off">
   <div class="top"><h2 id="stitle" style="margin:0" hidden>Change this</h2><div class="seg" id="kinds"><button type="button" data-k="spend">Spent</button><button type="button" data-k="save">Saved</button><button type="button" data-k="income">Got paid</button></div><button type="button" id="close" aria-label="Close">×</button></div>
