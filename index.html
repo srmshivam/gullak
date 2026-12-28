@@ -10,6 +10,80 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script>
+// What Gullak says. Add or change lines freely, one per row. The real amount is always added underneath.
+// {trip} becomes the trip being saved for; those lines are skipped when there is none. Lines starting "JP:" show only while saving for Japan.
+// Groceries, health and fuel never use these: they get a plain message.
+const LINES={
+  over:[ // any fun category that is over its limit
+    'Thoda tham jaiye, janab!',
+    'Bas kar pagle, rulayega kya?',
+    'Gullak ro rahi hai. Sach mein.',
+    'Paise ped pe nahi ugte, huzoor.',
+    'Aamdani atthanni, kharcha rupaiya.',
+    'Jitni chadar ho, utne hi pair phailaiye.',
+    'Bas, bas! Gullak mein chhed ho gaya.',
+    'Gullak ka dil toot gaya.',
+    'Wallet ko thoda aaram dijiye.',
+    'Your {trip} is too far to fetch.',
+    '{trip} called. It’s feeling ignored.',
+    '{trip} abhi door hai, janab.',
+    'JP:Mount Fuji just moved a little further away.',
+    'JP:Dilli nahi, Tokyo abhi door hai.',
+  ],
+  shopping:[
+    'Cart khali kijiye, Gullak bhariye.',
+    'Sale thi? Gullak ke liye toh nahi thi.',
+    'Zaroorat thi, ya bas mann tha?',
+    'Almari bhar gayi, Gullak khali ho gayi.',
+    'Add to cart? Add to Gullak.',
+  ],
+  food:[
+    'Lagaam lagaiye apni zubaan pe!',
+    'Zubaan khush, Gullak naraaz.',
+    'Pet bhar gaya, Gullak khali ho gayi.',
+    'Ghar ka khana bhi yaad kijiye, janab.',
+    'JP:That dinner just ate your sushi in Tokyo.',
+  ],
+  fun:[
+    'Picture abhi baaki hai. Paise nahi.',
+    'Interval! Ab thoda Gullak ka show dekhiye.',
+    'Entertainment, entertainment, entertainment. Aur bill, bill, bill.',
+    'Great film. {trip} would’ve been the better sequel.',
+  ],
+  care:[
+    'Aap pehle se hi achhe lagte hain. Sach mein.',
+    'Glow aa gaya, paisa chala gaya.',
+  ],
+  other:[
+    'Everything else? More like everything gone.',
+    'Yeh “everything else” kuch zyada hi ho gaya.',
+  ],
+  near:[ // nearly used up
+    'Zara sambhal ke, janab.',
+    'Easy, tiger.',
+    'Dheere chaliye, mahina abhi baaki hai.',
+    'Your Gullak is getting nervous.',
+    'Brake pe pair rakhiye.',
+    'Thoda hi bacha hai. Pyaar se kharch kijiye.',
+    'Gullak ki nazar aap par hai.',
+    'Kharcha kam, chai zyada.',
+    '{trip} is watching.',
+  ],
+  month:[ // the whole month’s limit is passed
+    'Mahine ka budget khatam. Mahina nahi.',
+    'Ab sirf hawa khaiye. Woh free hai.',
+    'Gullak ne haath khade kar diye.',
+    'Full stop, janab. Is mahine ka kota poora.',
+    '{trip} just sighed.',
+  ],
+  good:[ // halfway through the month and doing well
+    'Shabash! Gullak khush hai.',
+    'Kya baat hai, janab!',
+    'Boond boond se Gullak bharti hai.',
+    'Aap toh bachat ke ustaad nikle.',
+    'Halfway and still under. {trip} is waving.',
+  ],
+};
 // The installable version of Gullak. build.ps1 puts this at the top of app/index.html.
 // It stands in for the Claude database: same calls (doc.set, doc.delete, collection.onSnapshot), but everything is kept on this phone.
 {
@@ -23,8 +97,8 @@ const snap=c=>({metadata:{fromCache:false},docs:[...DOCS].filter(([p])=>p.starts
 const tell=c=>{for(const s of subs)if(!c||s.c===c)s.f(snap(s.c));cards()};
 const full=e=>Object.assign(new Error('save failed'),{code:e?.name==='QuotaExceededError'?'quota_exceeded':'unknown'});
 const doc=p=>({
-  async set(v){if(!okPath(p))throw full();try{localStorage.setItem(PRE+p,JSON.stringify(v))}catch(e){throw full(e)}DOCS.set(p,JSON.parse(JSON.stringify(v)));tell(p.split('/')[0])},
-  async delete(){try{localStorage.removeItem(PRE+p)}catch(e){throw full(e)}DOCS.delete(p);tell(p.split('/')[0])}
+  async set(v){if(!okPath(p))throw full();const fresh=!DOCS.has(p);try{localStorage.setItem(PRE+p,JSON.stringify(v))}catch(e){throw full(e)}DOCS.set(p,JSON.parse(JSON.stringify(v)));tell(p.split('/')[0]);if(fresh&&p.startsWith('entries/'))heard(p,v)},
+  async delete(){try{localStorage.removeItem(PRE+p)}catch(e){throw full(e)}DOCS.delete(p);tell(p.split('/')[0]);unsay(p)}
 });
 // The app asks for the last 12 months only, to save time online. On the phone everything is loaded, so those filters do nothing.
 const collection=c=>{const q={where:()=>q,orderBy:()=>q,limit:()=>q,onSnapshot(f){const s={c,f};subs.push(s);Promise.resolve().then(()=>f(snap(c)));return()=>subs.splice(subs.indexOf(s),1)}};return q};
@@ -76,6 +150,54 @@ function rateNote(){
   $('ph-rate').textContent=own?'Using the rupee rate you typed.':d?'The rupee rate updates by itself. This one is from '+new Date(d+'T12:00').toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'})+'.':'The rupee rate updates by itself when you’re online.';
 }
 
+// Gullak speaks up when a new expense crosses a limit: a bubble in the app, and a phone notification if they are turned on.
+// build.ps1 puts this inside phone.js. The lines themselves are in lines.js.
+const PLAIN=/grocer|supermarket|health|medic|doctor|dentist|fuel|transport|petrol/i;
+const POOL=[[/shop|cloth/i,'shopping'],[/eating|dining|restaurant|food|coffee|lunch/i,'food'],[/movie|outing|\bfun\b|entertain/i,'fun'],[/personal|hair|beauty|skin/i,'care'],[/everything else|other/i,'other']];
+const rows=c=>[...DOCS].filter(([p])=>p.startsWith(c+'/')).map(([p,v])=>({...v,id:p.slice(c.length+1)})),add=(a,f)=>Math.round(a.reduce((t,x)=>t+(+f(x)||0),0)*100)/100;
+const cash=n=>'$'+Math.abs(n).toLocaleString('en-AU',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const tripName=()=>rows('goals').find(g=>g.stopName&&+g.stopAmount>0&&(+g.start||0)+add(rows('saves').filter(s=>s.goal===g.id),s=>s.amount)<g.stopAmount)?.stopName||'';
+// Goes through every line that fits before any comes round again.
+function pickLine(pools){
+  const trip=tripName(),fits=[...new Set(pools.flatMap(k=>LINES[k]||[]))].filter(t=>(trip||!t.includes('{trip}'))&&(!t.startsWith('JP:')||/japan/i.test(trip)));
+  let seen=[];try{seen=JSON.parse(meta('seen')||'[]')}catch{}
+  let left=fits.filter(t=>!seen.includes(t));if(!left.length){const last=seen[seen.length-1];seen=seen.filter(t=>!fits.includes(t));left=fits.filter(t=>t!==last||fits.length===1)}
+  const t=left[Math.floor(Math.random()*left.length)];meta('seen',JSON.stringify([...seen,t]));return t.replace(/^JP:/,'').replaceAll('{trip}',()=>trip);
+}
+// Works out what the new expense did: [kind of news, pools of lines, plain title, the facts], or null when all is well.
+function verdict(v){
+  const cat=rows('cats').find(c=>c.id===v.cat);if(!cat||v.month!==day().slice(0,7))return null;
+  const warn=(+DOCS.get('prefs/main')?.warn||80)/100,all=rows('entries').filter(e=>e.kind==='spend'),lim=+cat.limit||0,now=add(all.filter(e=>e.cat===cat.id&&(cat.oneoff||e.month===v.month)),e=>e.amount),was=now-v.amount;
+  const normal=rows('cats').filter(c=>!c.oneoff),L=add(normal,c=>c.limit),tot=add(all.filter(e=>e.month===v.month&&!rows('cats').find(c=>c.id===e.cat)?.oneoff),e=>e.amount),plain=cat.oneoff||PLAIN.test(cat.name),own=POOL.find(x=>x[0].test(cat.name))?.[1];
+  if(!cat.oneoff&&L&&tot>L&&tot-v.amount<=L)return['over',plain?null:['month'],'Your month is over its limit',`You’re ${cash(tot-L)} over your ${cash(L)} for the month.`];
+  if(lim&&now>lim)return['over',plain?null:own?[own,'over']:['over'],`${cat.name} is over its limit`,`${cat.name} is ${cash(now-lim)} over its ${cash(lim)} limit.`];
+  if(lim&&now>=lim*warn&&was<lim*warn)return['near',plain?null:['near'],`${cat.name} is ${now===lim?'':'nearly '}used up`,now===lim?`Nothing left of ${cash(lim)}${cat.oneoff?'':' this month'}.`:`${cash(lim-now)} left in ${cat.name}${cat.oneoff?'':' this month'}.`];
+  return null;
+}
+let bub,shownFor='';
+function bubble(title,body,warn){const b=$('ph-say');if(!b)return;b.className=warn?'warn':'';b.firstChild.textContent=title;b.lastChild.textContent=body;b.hidden=false;clearTimeout(bub);bub=setTimeout(()=>b.hidden=true,9000)}
+const canNotify=()=>'Notification'in window&&'serviceWorker'in navigator,notifyOn=()=>canNotify()&&Notification.permission==='granted'&&!meta('quiet');
+async function notify(title,body){if(!notifyOn())return false;try{const r=await navigator.serviceWorker.ready;await r.showNotification(title,{body,icon:'icon-192.png',badge:'badge.png',tag:'gullak-limit',renotify:true});return true}catch{return false}}
+function speak(x){const title=x[1]?pickLine(x[1]):x[2];bubble(title,x[3],true);notify(title,x[3])}
+// Called for each new expense. The short wait lets the Add screen close first.
+function heard(p,v){if(v.kind!=='spend'||!(Date.now()-v.ts<15000))return;setTimeout(()=>{if(!DOCS.has(p))return;const x=verdict(v);if(x){shownFor=p;speak(x)}},350)}
+// Undone or deleted: take the message back.
+async function unsay(p){if(p!==shownFor)return;shownFor='';if($('ph-say'))$('ph-say').hidden=true;try{for(const n of await(await navigator.serviceWorker?.ready)?.getNotifications({tag:'gullak-limit'})||[])n.close()}catch{}}
+// Once a month, from the 15th to the 20th, a kind word if spending is at half the limit or less and nothing is over.
+function praise(){
+  const m=day().slice(0,7),d=+day().slice(8);if(d<15||d>20||meta('praised')===m)return;
+  const cs=rows('cats').filter(c=>!c.oneoff),es=rows('entries').filter(e=>e.kind==='spend'&&e.month===m&&cs.some(c=>c.id===e.cat)),L=add(cs,c=>c.limit),s=add(es,e=>e.amount);
+  if(!L||es.length<5||s>L/2||cs.some(c=>+c.limit&&add(es.filter(e=>e.cat===c.id),e=>e.amount)>c.limit))return;
+  meta('praised',m);bubble(pickLine(['good']),`${cash(L-s)} still left of ${cash(L)}, and half the month is done.`,false);
+}
+function notifyNote(){
+  if(!$('ph-nt'))return;const on=notifyOn(),no=canNotify()&&Notification.permission==='denied';
+  $('ph-nt').textContent=!canNotify()?'This browser can’t show notifications. The messages still show inside the app.':on?'On. You’ll get one when an expense crosses a limit.':no?'Blocked by your phone. To allow them, press and hold the Gullak icon, tap App info, then Notifications.':'Off. The messages still show inside the app.';
+  $('ph-non').hidden=!canNotify()||on||no;$('ph-ntry').hidden=$('ph-noff').hidden=!on;
+}
+async function askNotify(){meta('quiet','');if(Notification.permission==='default')await Notification.requestPermission();notifyNote();cards();if(notifyOn())sample()}
+function sample(){const t=pickLine(['over']);notify(t,'Just testing. This is how a limit message looks.').then(ok=>{if(!ok)bubble(t,'Just testing. The notification didn’t go through.',false)})}
+
 let install=null;const WEEK=6048e5;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e;cards()});addEventListener('appinstalled',()=>{install=null;cards()});
 const $=i=>document.getElementById(i);
@@ -83,24 +205,25 @@ function cards(){
   if(!$('ph-card'))return;
   const last=+meta('backup')||0,first=Math.min(...[...DOCS].filter(([p])=>/^(entries|saves)\//.test(p)).map(([,v])=>+v.ts||Infinity)),since=Math.max(last,+meta('later')||0)||first;
   $('ph-last').textContent=last?'Last backup: '+new Date(last).toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'})+'.':'No backup yet.';
-  // One card at a time: install first, then loading numbers, then the weekly backup reminder.
-  const c=install?['Put Gullak on your home screen','It opens like any other app, even without internet.','install','Install']:ready&&!DOCS.size?['Have a Gullak file?','Load your pay, bills and limits from it. Or set them up in Plan.','load','Load my numbers']:isFinite(first)&&Date.now()-since>WEEK?['Time for a backup','Your numbers are only on this phone. Send a copy to your Drive or email.','backup','Back up now']:null;
+  // One card at a time: install first, then loading numbers, then notifications, then the weekly backup reminder.
+  const c=install?['Put Gullak on your home screen','It opens like any other app, even without internet.','install','Install']:ready&&!DOCS.size?['Have a Gullak file?','Load your pay, bills and limits from it. Or set them up in Plan.','load','Load my numbers']:canNotify()&&Notification.permission==='default'&&!meta('quiet')?['Let Gullak speak up?','It sends a cheeky message when an expense crosses a limit.','notify','Turn on notifications']:isFinite(first)&&Date.now()-since>WEEK?['Time for a backup','Your numbers are only on this phone. Send a copy to your Drive or email.','backup','Back up now']:null;
   $('ph-card').hidden=!c;if(!c||$('ph-card').dataset.for===c[2])return;
-  $('ph-card').dataset.for=c[2];$('ph-card').innerHTML=`<b>${c[0]}</b><span class="soft">${c[1]}</span><div class="row"><button class="sec" data-ph="${c[2]}">${c[3]}</button>${c[2]==='backup'?'<button class="soft" data-ph="later">Later</button>':''}</div>`;
+  $('ph-card').dataset.for=c[2];$('ph-card').innerHTML=`<b>${c[0]}</b><span class="soft">${c[1]}</span><div class="row"><button class="sec" data-ph="${c[2]}">${c[3]}</button>${c[2]==='backup'?'<button class="soft" data-ph="later">Later</button>':c[2]==='notify'?'<button class="soft" data-ph="quiet">No thanks</button>':''}</div>`;
 }
 document.addEventListener('DOMContentLoaded',()=>{
   $('homecats').insertAdjacentHTML('beforebegin','<div class="card" id="ph-card" hidden></div>');
-  $('v-plan').insertAdjacentHTML('beforeend','<section><h2>Backup</h2><div class="card" id="ph-plan"><p>Your numbers are kept only on this phone. Clearing Chrome’s data or losing the phone would lose them, so keep a copy somewhere else.</p><p class="soft" id="ph-last"></p><div class="row"><button class="pri" data-ph="backup">Back up now</button><button class="sec" data-ph="load">Load a backup</button></div></div></section>');
+  $('v-plan').insertAdjacentHTML('beforeend','<section><h2>Notifications</h2><div class="card" id="ph-np"><p id="ph-nt"></p><div class="row"><button class="pri" id="ph-non" data-ph="notify">Turn on notifications</button><button class="sec" id="ph-ntry" data-ph="sample">Show me one</button><button class="sec" id="ph-noff" data-ph="quiet">Turn off</button></div></div></section><section><h2>Backup</h2><div class="card" id="ph-plan"><p>Your numbers are kept only on this phone. Clearing Chrome’s data or losing the phone would lose them, so keep a copy somewhere else.</p><p class="soft" id="ph-last"></p><div class="row"><button class="pri" data-ph="backup">Back up now</button><button class="sec" data-ph="load">Load a backup</button></div></div></section>');
   $('p-inr').closest('.card').insertAdjacentHTML('beforeend','<div style="grid-column:1/-1"><p class="soft" id="ph-rate"></p><button class="sec" id="ph-own" data-ph="rate" style="margin-top:8px" hidden>Use today’s rate</button></div>');
   $('p-inr').addEventListener('change',()=>{meta('rateOwn','1');rateNote()});
-  document.body.insertAdjacentHTML('beforeend','<style>#ph-card{padding:14px 16px}#ph-card b{display:block}#ph-card .row{margin-top:10px}#ph-card .sec{flex:1;border-color:var(--ink);font-weight:600}#ph-plan .row{margin-top:12px}#ph-plan .row button{flex:1}#ph-plan .soft{margin-top:8px}</style><input type="file" id="ph-file" accept=".txt,.json,text/plain,application/json" hidden>');
+  document.body.insertAdjacentHTML('beforeend','<style>#ph-say{position:fixed;left:16px;right:16px;top:12px;max-width:480px;margin:auto;z-index:7;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px 16px;height:auto;box-shadow:0 8px 24px #0004}#ph-say.warn{background:var(--hotbg);border-color:var(--hot)}#ph-say b{display:block;font-size:17px;line-height:1.3}#ph-say span{font-size:14px}#ph-np .row{margin-top:12px}#ph-np .row button{flex:1}#ph-card{padding:14px 16px}#ph-card b{display:block}#ph-card .row{margin-top:10px}#ph-card .sec{flex:1;border-color:var(--ink);font-weight:600}#ph-plan .row{margin-top:12px}#ph-plan .row button{flex:1}#ph-plan .soft{margin-top:8px}</style><button id="ph-say" role="status" hidden><b></b><span></span></button><input type="file" id="ph-file" accept=".txt,.json,text/plain,application/json" hidden>');
+  $('ph-say').onclick=()=>$('ph-say').hidden=true;
   $('ph-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
   document.addEventListener('click',async e=>{const a=e.target.closest('[data-ph]')?.dataset.ph;if(!a)return;
-    if(a==='backup')backup();else if(a==='rate'){meta('rateOwn','');meta('rateDay','');rateNote();rate()}else if(a==='load')$('ph-file').click();else if(a==='later'){meta('later',String(Date.now()-WEEK+2*864e5));cards()}
+    if(a==='backup')backup();else if(a==='notify')askNotify();else if(a==='sample')sample();else if(a==='quiet'){meta('quiet','1');notifyNote();cards()}else if(a==='rate'){meta('rateOwn','');meta('rateDay','');rateNote();rate()}else if(a==='load')$('ph-file').click();else if(a==='later'){meta('later',String(Date.now()-WEEK+2*864e5));cards()}
     else if(a==='install'&&install){const p=install;install=null;await p.prompt();cards()}});
-  cards();rateNote();rate();
+  cards();rateNote();rate();notifyNote();praise();
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){cards();rate()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){cards();rate();notifyNote();praise()}});
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
